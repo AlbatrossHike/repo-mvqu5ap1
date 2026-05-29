@@ -1,0 +1,317 @@
+---
+title: Building Modern Web Apps with React and TypeScript
+description: A comprehensive guide to building scalable, type-safe web applications using React, TypeScript, and modern tooling.
+image: /images/blog/blog-post-4.jpg
+date: "2023-04-15"
+authors:
+  - shadcn
+---
+
+Building modern web applications requires a thoughtful approach to architecture, tooling, and developer experience. In this post, we'll explore how to build scalable applications using React, TypeScript, and the latest ecosystem tools.
+
+## Getting Started
+
+Before diving into the code, let's set up our development environment. You'll need Node.js 18+ and a package manager like pnpm.
+
+```bash
+npx create-next-app@latest my-app --typescript --tailwind --app
+cd my-app
+pnpm dev
+```
+
+This scaffolds a Next.js project with TypeScript and Tailwind CSS pre-configured. The `--app` flag enables the new App Router.
+
+## Project Structure
+
+A well-organized project structure is critical for maintainability. Here's a recommended layout:
+
+```
+my-app/
+├── app/
+│   ├── (auth)/
+│   │   ├── login/
+│   │   └── register/
+│   ├── (dashboard)/
+│   │   ├── settings/
+│   │   └── profile/
+│   ├── layout.tsx
+│   └── page.tsx
+├── components/
+│   ├── ui/
+│   └── shared/
+├── lib/
+│   ├── utils.ts
+│   └── validations.ts
+├── styles/
+│   └── globals.css
+└── types/
+    └── index.ts
+```
+
+### Route Groups
+
+Route groups (parenthesized folders) let you organize routes without affecting the URL structure. This is useful for applying different layouts to different sections of your app.
+
+### Component Organization
+
+Keep your components organized by function. The `ui/` folder holds reusable primitives, while `shared/` contains composed components used across multiple pages.
+
+## Type-Safe Data Fetching
+
+One of the biggest advantages of TypeScript is catching data-related bugs at compile time. Here's how to create type-safe API functions:
+
+```typescript
+interface Post {
+  id: string
+  title: string
+  content: string
+  publishedAt: Date
+  author: {
+    name: string
+    avatar: string
+  }
+}
+
+async function getPosts(): Promise<Post[]> {
+  const response = await fetch("/api/posts", {
+    next: { revalidate: 3600 },
+  })
+
+  if (!response.ok) {
+    throw new Error("Failed to fetch posts")
+  }
+
+  return response.json()
+}
+```
+
+### Validation with Zod
+
+Combine TypeScript with Zod for runtime validation:
+
+```typescript
+import { z } from "zod"
+
+const postSchema = z.object({
+  title: z.string().min(1).max(200),
+  content: z.string().min(10),
+  published: z.boolean().default(false),
+  tags: z.array(z.string()).optional(),
+})
+
+type PostInput = z.infer<typeof postSchema>
+
+function createPost(data: unknown): PostInput {
+  return postSchema.parse(data)
+}
+```
+
+This gives you both compile-time type safety and runtime validation.
+
+## Styling with Tailwind CSS
+
+Tailwind CSS provides a utility-first approach that works exceptionally well with component-based architectures.
+
+### Using Class Variance Authority
+
+For components that need multiple variants, `class-variance-authority` (CVA) is invaluable:
+
+```tsx
+import { cva, type VariantProps } from "class-variance-authority"
+
+const buttonVariants = cva(
+  "inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none",
+  {
+    variants: {
+      variant: {
+        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+        outline: "border border-input hover:bg-accent hover:text-accent-foreground",
+        ghost: "hover:bg-accent hover:text-accent-foreground",
+      },
+      size: {
+        default: "h-10 py-2 px-4",
+        sm: "h-9 px-3 rounded-md",
+        lg: "h-11 px-8 rounded-md",
+      },
+    },
+    defaultVariants: {
+      variant: "default",
+      size: "default",
+    },
+  }
+)
+```
+
+### Dark Mode Support
+
+Implementing dark mode with Tailwind and `next-themes` is straightforward:
+
+```tsx
+import { ThemeProvider } from "next-themes"
+
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body>
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+          {children}
+        </ThemeProvider>
+      </body>
+    </html>
+  )
+}
+```
+
+Then use the `dark:` prefix in your class names:
+
+```html
+<div class="bg-white dark:bg-slate-900">
+  <h1 class="text-slate-900 dark:text-white">Hello World</h1>
+</div>
+```
+
+## Server Components and Data Loading
+
+React Server Components (RSC) change how we think about data loading. Components can be async and fetch data directly:
+
+```tsx
+async function BlogPosts() {
+  const posts = await getPosts()
+
+  return (
+    <ul>
+      {posts.map((post) => (
+        <li key={post.id}>
+          <h2>{post.title}</h2>
+          <p>{post.content.slice(0, 150)}...</p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+```
+
+### Streaming and Suspense
+
+Wrap slow-loading components with `Suspense` boundaries for progressive loading:
+
+```tsx
+import { Suspense } from "react"
+
+export default function DashboardPage() {
+  return (
+    <div>
+      <h1>Dashboard</h1>
+      <Suspense fallback={<AnalyticsSkeleton />}>
+        <Analytics />
+      </Suspense>
+      <Suspense fallback={<RecentPostsSkeleton />}>
+        <RecentPosts />
+      </Suspense>
+    </div>
+  )
+}
+```
+
+## Testing Strategies
+
+A robust testing strategy includes unit tests, integration tests, and end-to-end tests.
+
+### Unit Testing with Vitest
+
+```typescript
+import { describe, it, expect } from "vitest"
+import { formatDate, cn } from "@/lib/utils"
+
+describe("formatDate", () => {
+  it("formats a date string correctly", () => {
+    const result = formatDate("2023-01-15")
+    expect(result).toBe("January 15, 2023")
+  })
+
+  it("handles invalid dates gracefully", () => {
+    expect(() => formatDate("invalid")).toThrow()
+  })
+})
+
+describe("cn", () => {
+  it("merges class names correctly", () => {
+    const result = cn("px-4 py-2", "px-6")
+    expect(result).toBe("px-6 py-2")
+  })
+})
+```
+
+### E2E Testing with Playwright
+
+```typescript
+import { test, expect } from "@playwright/test"
+
+test("blog page displays posts", async ({ page }) => {
+  await page.goto("/blog")
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Blog")
+
+  const posts = page.locator("article")
+  await expect(posts).toHaveCount(4)
+
+  await posts.first().click()
+  await expect(page).toHaveURL(/\/blog\//)
+})
+```
+
+## Performance Optimization
+
+Performance should be a consideration from the start, not an afterthought.
+
+### Image Optimization
+
+Next.js provides the `Image` component for automatic optimization:
+
+```tsx
+import Image from "next/image"
+
+function Avatar({ src, name }: { src: string; name: string }) {
+  return (
+    <Image
+      src={src}
+      alt={name}
+      width={48}
+      height={48}
+      className="rounded-full"
+      loading="lazy"
+    />
+  )
+}
+```
+
+### Bundle Analysis
+
+Monitor your bundle size regularly. Add the analyzer to your Next.js config:
+
+```javascript
+const withBundleAnalyzer = require("@next/bundle-analyzer")({
+  enabled: process.env.ANALYZE === "true",
+})
+
+module.exports = withBundleAnalyzer({
+  // your next config
+})
+```
+
+Run `ANALYZE=true pnpm build` to visualize your bundle.
+
+## Conclusion
+
+Building modern web applications is more accessible than ever with the right tools and patterns. React and TypeScript provide a solid foundation, while Next.js, Tailwind CSS, and tools like Zod and CVA handle the complexity of real-world applications.
+
+The key takeaways are:
+
+- **Type safety** catches bugs early and improves developer experience
+- **Server Components** simplify data loading and reduce client-side JavaScript
+- **Utility-first CSS** scales better than traditional approaches for component architectures
+- **Testing** at multiple levels ensures reliability as your application grows
+- **Performance** should be built in from the start, not bolted on later
+
+Start small, iterate often, and let the type system guide your refactoring.
